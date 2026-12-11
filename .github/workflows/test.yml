@@ -1,0 +1,71 @@
+name: Storage checks
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    working-directory: hypercube-storage-s3
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: hypercube-storage-s3
+      - uses: actions/checkout@v7
+        with:
+          repository: go-hypercube/go-hypercube
+          path: go-hypercube
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: hypercube-storage-s3/go.mod
+          cache-dependency-path: hypercube-storage-s3/go.sum
+      - name: Start local S3-compatible storage
+        run: |
+          docker run -d --rm --name hypercube-ci-s3 \
+            -p 127.0.0.1:19000:9000 \
+            --tmpfs /data:uid=10001,gid=10001,mode=0700 \
+            -e RUSTFS_ACCESS_KEY=HYPERCUBE \
+            -e RUSTFS_SECRET_KEY=localtest-secret \
+            -e RUSTFS_ADDRESS=:9000 \
+            rustfs/rustfs:latest /data
+          for attempt in {1..60}; do
+            if curl --fail --silent --max-time 3 http://127.0.0.1:19000/health/ready; then
+              exit 0
+            fi
+            sleep 2
+          done
+          docker logs hypercube-ci-s3
+          exit 1
+      - name: Test unit and live contracts
+        env:
+          S3_TEST_ENDPOINT: http://127.0.0.1:19000
+          AWS_ACCESS_KEY_ID: HYPERCUBE
+          AWS_SECRET_ACCESS_KEY: localtest-secret
+        run: go test -race -count=1 -timeout=5m ./...
+      - name: Stop test-owned storage
+        if: always()
+        run: docker stop hypercube-ci-s3 || true
+
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: hypercube-storage-s3
+      - uses: actions/checkout@v7
+        with:
+          repository: go-hypercube/go-hypercube
+          path: go-hypercube
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: hypercube-storage-s3/go.mod
+      - uses: golangci/golangci-lint-action@v9
+        with:
+          working-directory: hypercube-storage-s3
