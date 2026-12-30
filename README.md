@@ -64,6 +64,3 @@ The live harness also forwards `AWS_SESSION_TOKEN` for temporary credentials. De
 
 Keep this module beside a `go-hypercube` checkout for development, as required by
 its local `go.mod` replacement. Pin a released framework version before publishing.
-
-Local CI compatibility: run `make ci-check` before pushing changes. See
-[local CI checks](docs/local-ci.md) for prerequisites, full tests, and logs.
